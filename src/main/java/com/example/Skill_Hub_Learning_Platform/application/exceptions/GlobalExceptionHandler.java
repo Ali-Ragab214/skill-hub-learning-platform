@@ -179,6 +179,14 @@ public class GlobalExceptionHandler {
                         HttpStatus.BAD_REQUEST
                 ));
     }
+    @ExceptionHandler(ChatServiceException.class)
+    public ResponseEntity<ApiResponse<Void>> handleChatServiceException(ChatServiceException ex) {
+        log.error("Chat service error: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error("AI chat service is currently unavailable. Please try again later."));
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ApiResponse<Void>> handleUnauthorizedException(UnauthorizedException ex) {
         return ResponseEntity
