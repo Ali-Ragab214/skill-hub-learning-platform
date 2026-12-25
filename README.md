@@ -89,15 +89,56 @@ Domain-meaningful constraints — not scattered conditional checks.
 
 **7 bounded contexts:** Auth · Courses · Sections & Lessons · Enrollments · Progress · Reviews · Admin
 
-| Endpoint | Auth |
-|----------|------|
-| `POST /api/v1/auth/register` · `POST /api/v1/auth/login` | Public |
-| `GET /api/v1/courses` · `GET /api/v1/courses/{id}/sections` | Public |
-| `POST /api/v1/courses` · `PATCH /api/v1/courses/{id}/publish` | Instructor (owner) |
-| `POST /api/v1/enrollments` · `GET /api/v1/enrollments/me` | Student |
-| `POST /api/v1/progress/lessons/{id}/complete` · `GET /api/v1/progress/courses/{id}` | Student (enrolled) |
-| `POST /api/v1/reviews` · `GET /api/v1/reviews/courses/{id}/average` | Student / Public |
-| `GET /api/v1/users` · `DELETE /api/v1/users/{id}` | Admin |
+All 46 operations below are generated from the running app's OpenAPI document (`/v3/api-docs`), so paths and methods match the code.
+
+| Method | Path | Access |
+|---|---|---|
+| `GET` | `/api/courses/{courseId}/progress` | Student |
+| `GET` | `/api/courses/{courseId}/reviews` | Public |
+| `POST` | `/api/courses/{courseId}/reviews` | Student (enrolled) |
+| `PUT` | `/api/courses/{courseId}/reviews` | Student |
+| `DELETE` | `/api/courses/{courseId}/reviews` | Student |
+| `GET` | `/api/courses/{courseId}/reviews/average-rating` | Public |
+| `GET` | `/api/courses/{courseId}/reviews/my` | Student |
+| `GET` | `/api/courses/{courseId}/sections` | Public |
+| `POST` | `/api/courses/{courseId}/sections` | Instructor (owner) |
+| `GET` | `/api/courses/{courseId}/sections/search` | Public |
+| `GET` | `/api/courses/{courseId}/sections/{id}` | Public |
+| `PUT` | `/api/courses/{courseId}/sections/{id}` | Instructor (owner) |
+| `DELETE` | `/api/courses/{courseId}/sections/{id}` | Instructor (owner) |
+| `GET` | `/api/courses/{courseId}/sections/{sectionId}/lessons` | Student, Instructor, Admin (videoUrl only for the owner or an enrolled student) |
+| `POST` | `/api/courses/{courseId}/sections/{sectionId}/lessons` | Instructor (owner) |
+| `GET` | `/api/courses/{courseId}/sections/{sectionId}/lessons/preview` | Public |
+| `GET` | `/api/courses/{courseId}/sections/{sectionId}/lessons/{id}` | Public for preview lessons; enrollment required otherwise |
+| `PUT` | `/api/courses/{courseId}/sections/{sectionId}/lessons/{id}` | Instructor (owner) |
+| `DELETE` | `/api/courses/{courseId}/sections/{sectionId}/lessons/{id}` | Instructor (owner) |
+| `POST` | `/api/enrollments` | Student |
+| `GET` | `/api/enrollments/my` | Student |
+| `GET` | `/api/enrollments/{courseId}` | Student |
+| `DELETE` | `/api/enrollments/{courseId}` | Student |
+| `GET` | `/api/enrollments/{courseId}/status` | Student |
+| `GET` | `/api/lessons/{lessonId}/progress` | Student |
+| `POST` | `/api/lessons/{lessonId}/progress` | Student |
+| `DELETE` | `/api/lessons/{lessonId}/progress` | Student |
+| `GET` | `/api/v1/admin/users` | Admin |
+| `DELETE` | `/api/v1/admin/users/{id}` | Admin |
+| `POST` | `/api/v1/auth/login` | Public |
+| `POST` | `/api/v1/auth/register` | Public |
+| `POST` | `/api/v1/chat` | Public |
+| `GET` | `/api/v1/courses` | Public (published courses only) |
+| `POST` | `/api/v1/courses` | Instructor, Admin |
+| `GET` | `/api/v1/courses/admin/all` | Admin |
+| `GET` | `/api/v1/courses/instructor/{instructorId}` | Public |
+| `GET` | `/api/v1/courses/level` | Public |
+| `GET` | `/api/v1/courses/my-courses` | Instructor |
+| `GET` | `/api/v1/courses/status` | Instructor, Admin |
+| `GET` | `/api/v1/courses/{courseId}/enrollments/count` | Public |
+| `GET` | `/api/v1/courses/{id}` | Public (a draft is visible to its instructor only) |
+| `PUT` | `/api/v1/courses/{id}` | Instructor (owner), Admin |
+| `DELETE` | `/api/v1/courses/{id}` | Instructor (owner), Admin |
+| `PATCH` | `/api/v1/courses/{id}/publish` | Instructor (owner), Admin |
+| `GET` | `/api/v1/instructor/dashboard` | Instructor, Admin |
+| `GET` | `/api/v1/users/{id}` | Signed in (self, or Admin for any user) |
 
 > Full interactive docs at `http://localhost:8080/swagger-ui.html`
 
@@ -115,9 +156,12 @@ Domain-meaningful constraints — not scattered conditional checks.
 ```bash
 git clone https://github.com/Ali-Ragab214/skill-hub-learning-platform.git
 cd skill-hub-learning-platform
+cp .env.example .env          # then set JWT_SECRET in it
 ./mvnw clean package -DskipTests
 docker compose up --build
 ```
+
+`docker compose` reads `.env` for the database credentials and the JWT secret. On a fresh database the prod profile creates the schema from the Flyway migrations in `src/main/resources/db/migration`, so the first start is usable straight away.
 
 Starts **3 containers**: Spring Boot app · PostgreSQL 16 · Redis 7
 
@@ -130,11 +174,16 @@ Starts **3 containers**: Spring Boot app · PostgreSQL 16 · Redis 7
 
 | Variable | Default | Required |
 |----------|---------|----------|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/learning_academy` | ✅ |
-| `DB_USERNAME` | `app_user` | ✅ |
-| `DB_PASSWORD` | `change_me` | ✅ |
-| `JWT_SECRET` | dev placeholder | ✅ |
-| `JWT_EXPIRATION` | `86400000` (24h) | ✅ |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/learning_academy` | No |
+| `DB_USERNAME` | `postgres` | No |
+| `DB_PASSWORD` | `postgres` | No |
+| `JWT_SECRET` | — (no default; the app refuses to start without it) | ✅ |
+| `JWT_EXPIRATION` | `86400000` (24h) | No |
+| `SERVER_PORT` | `8080` | No |
+| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | No |
+| `API_KEY` | — (only the AI chat endpoint uses it) | No |
+
+No credentials are committed. The database defaults above match a stock local PostgreSQL install; point `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` at your own database through the environment or a gitignored `.env` file.
 
 ```bash
 openssl rand -base64 32   # generate a secure JWT secret
