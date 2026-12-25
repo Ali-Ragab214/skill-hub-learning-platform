@@ -7,16 +7,20 @@ import com.example.Skill_Hub_Learning_Platform.application.exceptions.ResourceNo
 import com.example.Skill_Hub_Learning_Platform.application.exceptions.UnauthorizedException;
 import com.example.Skill_Hub_Learning_Platform.application.mapper.LessonMapper;
 import com.example.Skill_Hub_Learning_Platform.application.responses.PaginationResponse;
+import com.example.Skill_Hub_Learning_Platform.domain.models.Course;
 import com.example.Skill_Hub_Learning_Platform.domain.models.Lesson;
 import com.example.Skill_Hub_Learning_Platform.domain.models.Section;
+import com.example.Skill_Hub_Learning_Platform.infrastructure.repository.EnrollmentRepository;
 import com.example.Skill_Hub_Learning_Platform.infrastructure.repository.LessonRepository;
 import com.example.Skill_Hub_Learning_Platform.infrastructure.repository.SectionRepository;
+import com.example.Skill_Hub_Learning_Platform.infrastructure.repository.UserRepository;
 import com.example.Skill_Hub_Learning_Platform.application.cache.CacheConstants;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +33,8 @@ public class LessonServiceImpl  implements  LessonService{
     private  final LessonRepository lessonRepository;
     private final LessonMapper lessonMapper;
     private final SectionRepository sectionRepository;
+    private final UserRepository userRepository;
+    private final EnrollmentRepository enrollmentRepository;
 
 
     @Override
@@ -48,18 +54,25 @@ public class LessonServiceImpl  implements  LessonService{
 
     @Transactional(readOnly = true)
     @Override
-    public LessonResponse getLessonById(Long courseId, Long sectionId, Long id) {
+    public LessonResponse getLessonById(Long courseId, Long sectionId, Long id, String viewerEmail) {
         Lesson lesson = lessonRepository.findByIdAndSectionIdAndSectionCourseId(id, sectionId, courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lesson not found in this section and course"));
+
+        if (!Boolean.TRUE.equals(lesson.getIsPreview())
+                && !canViewCourseContent(lesson.getSection().getCourse(), viewerEmail)) {
+            throw new AccessDeniedException("You must be enrolled in this course to view this lesson");
+        }
 
         return lessonMapper.toResponse(lesson);
     }
 
     @Transactional(readOnly = true)
     @Override
-    public PaginationResponse<LessonResponse> getLessonsBySection(Long courseId, Long sectionId, int page, int size) {
-        Page<LessonResponse> lessonpage = lessonRepository.findBySectionIdAndSectionCourseId(sectionId, courseId, PageRequest.of(page, size))
-                .map(lessonMapper::toResponse);
+    public PaginationResponse<LessonResponse> getLessonsBySection(Long courseId, Long sectionId, int page, int size, String viewerEmail) {
+        Page<Lesson> lessons = lessonRepository.findBySectionIdAndSectionCourseId(sectionId, courseId, PageRequest.of(page, size));
+        boolean fullAccess = !lessons.getContent().isEmpty()
+                && canViewCourseContent(lessons.getContent().get(0).getSection().getCourse(), viewerEmail);
+        Page<LessonResponse> lessonpage = lessons.map(lesson -> toResponse(lesson, fullAccess));
 
         return new PaginationResponse<>(
                 lessonpage.getContent(),
@@ -69,6 +82,38 @@ public class LessonServiceImpl  implements  LessonService{
                 lessonpage.getTotalPages(),
                 lessonpage.isLast(),
                 lessonpage.isFirst()
+        );
+    }
+
+    /**
+     * A lesson's video is readable only by the course instructor and by students enrolled in the course.
+     * Preview lessons stay open to everyone.
+     */
+    private boolean canViewCourseContent(Course course, String viewerEmail) {
+        if (course == null || viewerEmail == null) {
+            return false;
+        }
+        if (course.getInstructor() != null && viewerEmail.equals(course.getInstructor().getEmail())) {
+            return true;
+        }
+        return userRepository.findByEmail(viewerEmail)
+                .map(viewer -> enrollmentRepository.existsByStudentIdAndCourseId(viewer.getId(), course.getId()))
+                .orElse(false);
+    }
+
+    private LessonResponse toResponse(Lesson lesson, boolean fullAccess) {
+        LessonResponse response = lessonMapper.toResponse(lesson);
+        if (fullAccess || Boolean.TRUE.equals(response.isPreview())) {
+            return response;
+        }
+        return new LessonResponse(
+                response.id(),
+                response.title(),
+                null,
+                response.duration(),
+                response.isPreview(),
+                response.orderIndex(),
+                response.sectionId()
         );
     }
 
