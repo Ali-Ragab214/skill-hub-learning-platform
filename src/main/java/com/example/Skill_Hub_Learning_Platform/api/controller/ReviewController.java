@@ -70,7 +70,7 @@ public class ReviewController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('STUDENT', 'INSTRUCTOR', 'ADMIN')")
+    @PreAuthorize("permitAll()")
     public ResponseEntity<ApiResponse<PaginationResponse<ReviewResponse>>> getReviewsByCourse(
             @PathVariable Long courseId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
