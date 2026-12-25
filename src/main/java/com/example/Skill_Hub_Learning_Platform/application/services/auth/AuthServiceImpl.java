@@ -40,19 +40,25 @@ public class AuthServiceImpl implements AuthService {
             throw new DuplicateEmailException("Email already registered. Please use a different email or try logging in.");
         }
 
-        Role role;
+        // Public registration can only create student accounts. Elevated roles are never granted here.
         if (request.getRole() != null && !request.getRole().trim().isEmpty()) {
+            Role requestedRole;
             try {
-                role = Role.valueOf(request.getRole());
+                requestedRole = Role.valueOf(request.getRole());
             } catch (IllegalArgumentException e) {
                 log.warn("Invalid role provided: {}", request.getRole());
                 throw new BadRequestException(
-                        "Invalid role: '" + request.getRole() + "'. Accepted values are: Student, Instructor, Admin"
+                        "Invalid role: '" + request.getRole() + "'. Accepted values are: Student"
                 );
             }
-        } else {
-            role = Role.Student;
+            if (requestedRole != Role.Student) {
+                log.warn("Rejected public registration with elevated role: {}", requestedRole);
+                throw new BadRequestException(
+                        "Public registration cannot create " + requestedRole + " accounts. Accepted values are: Student"
+                );
+            }
         }
+        Role role = Role.Student;
 
         String encodedPassword = passwordEncoder.encode(request.getPassword());
 
