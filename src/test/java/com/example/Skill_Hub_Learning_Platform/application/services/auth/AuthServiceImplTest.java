@@ -118,6 +118,40 @@ class AuthServiceImplTest {
     }
 
     @Test
+    void register_ThrowsBadRequestException_ForAdminRole() {
+        registerRequest.setRole("Admin");
+
+        assertThrows(BadRequestException.class, () -> authService.register(registerRequest));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void register_ThrowsBadRequestException_ForInstructorRole() {
+        registerRequest.setRole("Instructor");
+
+        assertThrows(BadRequestException.class, () -> authService.register(registerRequest));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void register_CreatesStudent_WhenRoleIsMissing() {
+        registerRequest.setRole(null);
+        when(userRepository.existsByEmail(any())).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("encodedPassword");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+        when(jwtService.generateToken(any(User.class))).thenReturn("jwt-token");
+        when(userMapper.toUserResponse(any(User.class))).thenReturn(userResponse);
+
+        authService.register(registerRequest);
+
+        verify(userRepository).save(argThat(saved -> saved.getRole() == Role.Student));
+    }
+
+    @Test
     void login_Success() {
         when(userRepository.findByEmail(any())).thenReturn(Optional.of(user));
         when(jwtService.generateToken(any())).thenReturn("jwt-token");

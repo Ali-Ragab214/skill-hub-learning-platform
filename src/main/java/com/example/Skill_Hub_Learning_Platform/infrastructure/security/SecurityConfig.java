@@ -76,7 +76,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/courses/*/reviews").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/api/courses/*/reviews/my").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.GET, "/api/courses/*/reviews/average-rating").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/courses/*/reviews").hasAnyRole("STUDENT", "INSTRUCTOR", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/courses/*/reviews").permitAll()
 
                         .anyRequest().authenticated()
                 )

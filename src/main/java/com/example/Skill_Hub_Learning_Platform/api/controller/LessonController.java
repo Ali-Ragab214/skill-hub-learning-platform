@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -45,10 +46,11 @@ public class LessonController {
     public ResponseEntity<ApiResponse<LessonResponse>> getLessonById(
             @PathVariable Long courseId,
             @PathVariable Long sectionId,
-            @PathVariable Long id
+            @PathVariable Long id,
+            Authentication authentication
     )
     {
-        return  ResponseEntity.ok(ApiResponse.success(lessonService.getLessonById(courseId,sectionId,id),"Lesson retrieved successfully"));
+        return  ResponseEntity.ok(ApiResponse.success(lessonService.getLessonById(courseId,sectionId,id, viewerEmail(authentication)),"Lesson retrieved successfully"));
     }
 
     @PreAuthorize("hasAnyRole('STUDENT', 'INSTRUCTOR', 'ADMIN')")
@@ -57,12 +59,13 @@ public class LessonController {
             @PathVariable Long courseId,
             @PathVariable Long sectionId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "10")@Min(1) @Max(100) int size
+            @RequestParam(defaultValue = "10")@Min(1) @Max(100) int size,
+            Authentication authentication
     )
     {
         return ResponseEntity
                 .ok(ApiResponse.success
-                        (lessonService.getLessonsBySection(courseId,sectionId,page,size),
+                        (lessonService.getLessonsBySection(courseId,sectionId,page,size, viewerEmail(authentication)),
                                 "Lessons retrieved successfully"));
     }
 
@@ -110,5 +113,15 @@ public class LessonController {
             lessonService.deleteLesson(courseId,sectionId,id, authentication.getName());
             return ResponseEntity.ok(ApiResponse.success(null, "Lesson deleted successfully"));
         }
+
+    /**
+     * Anonymous requests arrive with an anonymous authentication token, not with a real user.
+     */
+    private String viewerEmail(Authentication authentication) {
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            return null;
+        }
+        return authentication.getName();
+    }
 
 }
